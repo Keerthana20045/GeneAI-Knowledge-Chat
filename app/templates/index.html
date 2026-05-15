@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>GeneAI Knowledge Chat</title>
+  <style>
+    body {
+      margin: 0;
+      font-family: Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: #f4f7fb;
+      color: #111827;
+    }
+    .container {
+      max-width: 980px;
+      margin: 0 auto;
+      padding: 24px;
+    }
+    .hero {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 24px;
+      margin-bottom: 24px;
+    }
+    .hero h1 {
+      margin: 0;
+      font-size: 2.6rem;
+      line-height: 1.1;
+    }
+    .panel {
+      background: white;
+      border-radius: 24px;
+      box-shadow: 0 20px 60px rgba(15, 23, 42, 0.08);
+      padding: 24px;
+      margin-bottom: 20px;
+    }
+    .panel h2 {
+      margin-top: 0;
+      margin-bottom: 16px;
+      font-size: 1.4rem;
+    }
+    input[type="file"], input[type="text"] {
+      width: 100%;
+      border-radius: 14px;
+      border: 1px solid #d1d5db;
+      padding: 14px 16px;
+      font-size: 1rem;
+      background: #f9fafb;
+      outline: none;
+      transition: border-color 0.2s ease;
+    }
+    input[type="text"]:focus, input[type="file"]:focus {
+      border-color: #2563eb;
+      background: white;
+    }
+    button {
+      border: none;
+      border-radius: 14px;
+      padding: 14px 18px;
+      font-size: 0.98rem;
+      cursor: pointer;
+      transition: transform 0.15s ease, box-shadow 0.15s ease;
+    }
+    button.primary {
+      background: #2563eb;
+      color: white;
+      box-shadow: 0 12px 24px rgba(37, 99, 235, 0.18);
+    }
+    button.secondary {
+      background: #e5e7eb;
+      color: #111827;
+    }
+    button:hover {
+      transform: translateY(-1px);
+    }
+    .chat-window {
+      max-height: 640px;
+      overflow-y: auto;
+      display: grid;
+      gap: 16px;
+    }
+    .message {
+      padding: 18px;
+      border-radius: 18px;
+      line-height: 1.6;
+      white-space: pre-wrap;
+    }
+    .message.user {
+      background: #eff6ff;
+      align-self: flex-end;
+    }
+    .message.assistant {
+      background: #111827;
+      color: white;
+    }
+    .error {
+      color: #b91c1c;
+      margin-top: 12px;
+    }
+    .status {
+      color: #111827;
+      margin-top: 12px;
+    }
+    .form-actions {
+      display: grid;
+      grid-template-columns: 1fr auto auto;
+      gap: 12px;
+      margin-top: 20px;
+    }
+    @media (max-width: 760px) {
+      .hero { flex-direction: column; align-items: flex-start; }
+      .form-actions { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="hero">
+      <div>
+        <h1>GeneAI Knowledge Chat</h1>
+        <p>Upload documents and ask questions. Answers are grounded in your uploaded files.</p>
+      </div>
+    </div>
+
+    <div class="panel">
+      <h2>Upload documents</h2>
+      <form id="upload-form">
+        <input id="file-input" type="file" multiple accept=".pdf,.txt,.md" />
+        <div class="form-actions">
+          <button type="submit" class="primary">Upload Files</button>
+          <button type="button" id="reset-button" class="secondary">Reset Conversation</button>
+        </div>
+      </form>
+      <div id="upload-status" class="status"></div>
+      <div id="upload-error" class="error"></div>
+    </div>
+
+    <div class="panel">
+      <h2>Chat with your documents</h2>
+      <div id="chat-window" class="chat-window"></div>
+      <form id="chat-form">
+        <input id="question" type="text" placeholder="Ask a question about the uploaded files..." autocomplete="off" />
+        <div class="form-actions">
+          <button type="submit" class="primary">Send</button>
+        </div>
+      </form>
+      <div id="chat-error" class="error"></div>
+    </div>
+  </div>
+
+  <script>
+    const uploadForm = document.getElementById('upload-form');
+    const chatForm = document.getElementById('chat-form');
+    const resetButton = document.getElementById('reset-button');
+    const fileInput = document.getElementById('file-input');
+    const uploadStatus = document.getElementById('upload-status');
+    const uploadError = document.getElementById('upload-error');
+    const chatWindow = document.getElementById('chat-window');
+    const chatError = document.getElementById('chat-error');
+
+    uploadForm.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      uploadError.textContent = '';
+      uploadStatus.textContent = 'Uploading files...';
+
+      const files = fileInput.files;
+      if (!files.length) {
+        uploadError.textContent = 'Please select at least one file.';
+        uploadStatus.textContent = '';
+        return;
+      }
+
+      const formData = new FormData();
+      for (const file of files) {
+        formData.append('files', file);
+      }
+
+      try {
+        const response = await fetch('/upload', {
+          method: 'POST',
+          body: formData,
+        });
+        const data = await response.json();
+        if (!response.ok) {
+          throw new Error(data.detail || 'Upload failed.');
+        }
+        uploadStatus.textContent = data.message;
+      } catch (error) {
+        uploadError.textContent = error.message;
+        uploadStatus.textContent = '';
+      }
+    });
+
+    chatForm.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      chatError.textContent = '';
+      const questionInput = document.getElementById('question');
+      const question = questionInput.value.trim();
+      if (!question) {
+        chatError.textContent = 'Please type a question.';
+        return;
+      }
+
+      appendMessage('user', question);
+      questionInput.value = '';
+
+      try {
+        const response = await fetch('/chat', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ question }),
+        });
+        const data = await response.json();
+        if (!response.ok) {
+          throw new Error(data.detail || 'Chat request failed.');
+        }
+
+        appendMessage('assistant', data.answer);
+      } catch (error) {
+        chatError.textContent = error.message;
+      }
+    });
+
+    resetButton.addEventListener('click', async () => {
+      uploadError.textContent = '';
+      chatError.textContent = '';
+      uploadStatus.textContent = '';
+      fileInput.value = '';
+      chatWindow.innerHTML = '';
+      try {
+        await fetch('/reset', { method: 'POST' });
+      } catch (error) {
+        chatError.textContent = 'Unable to reset session.';
+      }
+    });
+
+    function appendMessage(role, text) {
+      const message = document.createElement('div');
+      message.className = `message ${role}`;
+      message.textContent = text;
+      chatWindow.appendChild(message);
+
+      chatWindow.scrollTop = chatWindow.scrollHeight;
+    }
+
+    function escapeHtml(value) {
+      const div = document.createElement('div');
+      div.textContent = value;
+      return div.innerHTML;
+    }
+  </script>
+</body>
+</html>
